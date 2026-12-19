@@ -1,6 +1,29 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kaito | Animation Lab</title><style>*{box-sizing:border-box}body{margin:0;background:#101521;color:#edf3ff;font:16px system-ui}main{max-width:800px;margin:40px auto;padding:20px}h1{margin:0}p{color:#a4b2c8}canvas{width:100%;background:linear-gradient(#202b40,#111925);border:1px solid #43516b;border-radius:12px;image-rendering:pixelated}section{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-top:16px}button,input{accent-color:#59d9ee}button{background:#27384c;color:white;border:1px solid #52647d;padding:10px 18px;border-radius:8px;cursor:pointer}label{display:flex;align-items:center;gap:8px}small{color:#a4b2c8}</style></head><body><main><h1>KAITO / Animation Lab</h1><p>01 — Idle animation · 8 frames</p><canvas id="stage" width="640" height="360"></canvas><section><button id="toggle">Pause</button><button id="step">Next frame</button><label>FPS <input id="fps" type="range" min="1" max="24" value="10"><output id="rate">10</output></label><span id="frame"></span></section><section><label>Load sprite sheet <input id="file" type="file" accept="image/*"></label></section><p id="status" role="status">Loading sprite sheet…</p><small>Expected asset: assets/characters/kaito/idle.webp · 2048 × 256</small></main><script>
-const $=id=>document.getElementById(id),ctx=$('stage').getContext('2d');ctx.imageSmoothingEnabled=false;let image=new Image(),loaded=false,playing=true,frame=0,last=0,url=null;
-function load(src){loaded=false;image=new Image();image.onload=()=>{if(image.width!==2048||image.height!==256){$('status').textContent='Expected a 2048 × 256 image.';return}loaded=true;frame=0;last=0;$('status').textContent='Sprite loaded successfully.'};image.onerror=()=>{$('status').textContent='Choose your idle sprite sheet using the file picker.'};image.src=src}
-function tick(t){requestAnimationFrame(tick);if(loaded&&playing){const interval=1000/Number($('fps').value);if(!last)last=t;const n=Math.floor((t-last)/interval);if(n>0){frame=(frame+n)%8;last+=n*interval}}else last=0;ctx.clearRect(0,0,640,360);ctx.fillStyle='#35465c';ctx.fillRect(0,300,640,2);if(loaded)ctx.drawImage(image,frame*256,0,256,256,192,59,256,256);else{ctx.fillStyle='#a4b2c8';ctx.font='16px system-ui';ctx.textAlign='center';ctx.fillText('Load the idle sprite sheet',320,180)}$('frame').textContent='Frame '+(frame+1)+' / 8'}
-$('toggle').onclick=()=>{playing=!playing;$('toggle').textContent=playing?'Pause':'Play'};$('step').onclick=()=>{playing=false;$('toggle').textContent='Play';frame=(frame+1)%8};$('fps').oninput=()=>{$('rate').value=$('fps').value;last=0};$('file').onchange=()=>{const f=$('file').files[0];if(!f)return;if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(f);load(url)};load('assets/characters/kaito/idle.webp');requestAnimationFrame(tick);
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kaito | Movement Lab</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#101521;color:#edf3ff;font:16px system-ui}main{max-width:960px;margin:32px auto;padding:20px}h1{margin:0}p{color:#a4b2c8}canvas{display:block;width:100%;background:linear-gradient(#202b40,#111925);border:1px solid #43516b;border-radius:12px;image-rendering:pixelated}section{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-top:16px}button{background:#27384c;color:white;border:1px solid #52647d;padding:12px 24px;border-radius:8px;cursor:pointer;touch-action:none}button:active{background:#42617b}label{display:flex;align-items:center;gap:8px}input{accent-color:#59d9ee}small{color:#a4b2c8}</style></head>
+<body><main><h1>KAITO / Movement Lab</h1><p>02 — Idle &amp; run · A/D or arrow keys</p><canvas id="stage" width="800" height="400"></canvas><section><button id="left">← Left</button><button id="right">Right →</button><button id="reset">Reset</button><label>Speed <input id="speed" type="range" min="80" max="420" value="240"></label><span id="state"></span></section><p id="status" role="status">Loading sprites…</p><small>Hold a direction to run. Release to idle.</small></main>
+<script>
+const $=id=>document.getElementById(id),canvas=$('stage'),ctx=canvas.getContext('2d');
+ctx.imageSmoothingEnabled=false;
+const clips={idle:{fps:10},run:{fps:14}},keys=new Set(),pointers=new Map();
+let x=400,facing=1,state='idle',elapsed=0,last=null,ready=false;
+const ground=340;
+function load(name){return new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>{if(img.width!==2048||img.height!==256){reject(new Error(name+' has incorrect dimensions'));return}clips[name].image=img;resolve()};img.onerror=()=>reject(new Error('Cannot load '+name+'.webp'));img.src='assets/characters/kaito/'+name+'.webp'})}
+const controls={a:-1,ArrowLeft:-1,d:1,ArrowRight:1};
+function key(e){return e.key.length===1?e.key.toLowerCase():e.key}
+addEventListener('keydown',e=>{if(e.target instanceof HTMLInputElement)return;const k=key(e);if(k in controls){e.preventDefault();keys.add(k)}});
+addEventListener('keyup',e=>keys.delete(key(e)));
+function clear(){keys.clear();pointers.clear()}
+addEventListener('blur',clear);document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()});
+for(const [id,dir] of [['left',-1],['right',1]]){const b=$(id);b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);pointers.set(e.pointerId,dir)});for(const event of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(event,e=>pointers.delete(e.pointerId))}
+$('reset').onclick=()=>{clear();x=400;facing=1;state='idle';elapsed=0};
+function tick(t){requestAnimationFrame(tick);const dt=last===null?0:Math.min((t-last)/1000,.05);last=t;ctx.clearRect(0,0,800,400);ctx.fillStyle='#35465c';ctx.fillRect(0,ground,800,2);if(!ready)return;
+const dirs=[...Array.from(keys,k=>controls[k]),...pointers.values()];const dir=Number(dirs.includes(1))-Number(dirs.includes(-1));const next=dir?'run':'idle';if(next!==state){state=next;elapsed=0}else elapsed+=dt;
+if(dir){facing=dir;x=Math.max(110,Math.min(690,x+dir*Number($('speed').value)*dt))}
+const clip=clips[state],frame=Math.floor(elapsed*clip.fps)%8;
+ctx.save();ctx.translate(Math.round(x),ground);ctx.scale(facing,1);ctx.drawImage(clip.image,frame*256,0,256,256,-128,-248,256,256);ctx.restore();
+$('state').textContent=state.toUpperCase()+' · Frame '+(frame+1)+' / 8';
+}
+Promise.all([load('idle'),load('run')]).then(()=>{ready=true;$('status').textContent='Both sprites loaded. Ready to move.'}).catch(e=>$('status').textContent=e.message);
+requestAnimationFrame(tick);
 </script></body></html>
